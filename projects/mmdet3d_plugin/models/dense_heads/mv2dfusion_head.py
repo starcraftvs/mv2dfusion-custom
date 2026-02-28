@@ -249,6 +249,7 @@ class MV2DFusionHead(AnchorFreeHead):
         self.reference_points = nn.Embedding(self.num_query, 3)
         if self.num_propagated > 0:
             self.pseudo_reference_points = nn.Embedding(self.num_propagated, 3)
+            self.pseudo_reference_points.weight.requires_grad = False
 
         self.query_embedding = nn.Sequential(
             nn.Linear(self.embed_dims * 3 // 2, self.embed_dims),
@@ -351,14 +352,15 @@ class MV2DFusionHead(AnchorFreeHead):
 
         # for the first frame, padding pseudo_reference_points (non-learnable)
         if self.num_propagated > 0:
-            pseudo_reference_points = self.pseudo_reference_points.weight * (
-                        self.pc_range[3:6] - self.pc_range[0:3]) + self.pc_range[0:3]
-            self.memory_reference_point[:, :self.num_propagated] = \
-                self.memory_reference_point[:, :self.num_propagated] + (1 - x).view(B, 1, 1) * pseudo_reference_points
-            self.memory_egopose[:, :self.num_propagated] = self.memory_egopose[:, :self.num_propagated] + \
-                                                           (1 - x).view(B, 1, 1, 1) * torch.eye(4, device=x.device)
-            self.memory_query_mask[:, :self.num_propagated] = \
-                self.memory_query_mask[:, :self.num_propagated] | (1 - x).view(B, 1, 1).bool()
+            with torch.no_grad():
+                pseudo_reference_points = self.pseudo_reference_points.weight * (
+                            self.pc_range[3:6] - self.pc_range[0:3]) + self.pc_range[0:3]
+                self.memory_reference_point[:, :self.num_propagated] = \
+                    self.memory_reference_point[:, :self.num_propagated] + (1 - x).view(B, 1, 1) * pseudo_reference_points
+                self.memory_egopose[:, :self.num_propagated] = self.memory_egopose[:, :self.num_propagated] + \
+                                                               (1 - x).view(B, 1, 1, 1) * torch.eye(4, device=x.device)
+                self.memory_query_mask[:, :self.num_propagated] = \
+                    self.memory_query_mask[:, :self.num_propagated] | (1 - x).view(B, 1, 1).bool()
 
     def post_update_memory(self, data, rec_ego_pose, all_cls_scores, all_bbox_preds, outs_dec, mask_dict,
                            query_mask=None, instance_inds=None, ):
